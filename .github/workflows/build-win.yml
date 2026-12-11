@@ -1,0 +1,43 @@
+name: Build Lightweight Windows Installer EXE
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-win:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Project
+        uses: actions/checkout@v4
+
+      - name: Build Lightweight .NET 4.8 + WebView2 App
+        run: dotnet build CortXApp.csproj -c Release -o ./win_out
+
+      - name: Package Native Windows Setup Installer (~1.5 MB)
+        shell: pwsh
+        run: |
+          $iscc = "C:Program Files (x86)Inno Setup 6ISCC.exe"
+          if (!(Test-Path $iscc)) {
+            $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source } else { choco install innosetup -y; $iscc = "C:Program Files (x86)Inno Setup 6ISCC.exe" }
+          }
+          & $iscc installer.iss
+
+      - name: Save Lightweight Setup EXE to apk-output branch for Direct API Download
+        shell: bash
+        run: |
+          mkdir -p /tmp/win_out
+          cp ./installer_out/app.exe /tmp/win_out/app.exe
+          cd /tmp/win_out
+          git init
+          git config user.name "HTML-to-APK-Bot"
+          git config user.email "bot@users.noreply.github.com"
+          git checkout -b apk-output
+          git add app.exe
+          git commit -m "Windows Setup EXE Build #${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk-output
